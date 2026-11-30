@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Fatura da Reserva</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 16px; }
+  .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  h1 { margin: 0; font-size: 20px; text-align: center; }
+  .sub { text-align: center; color: #777; font-size: 13px; margin-bottom: 16px; }
+  .linha { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 15px; }
+  .linha span:first-child { color: #666; }
+  .linha span:last-child { font-weight: bold; text-align: right; }
+  .total { margin-top: 14px; padding: 12px; background: #e8f5e9; border-radius: 8px; text-align: center; font-size: 18px; }
+  .erro { text-align: center; color: #b00020; }
+</style>
+</head>
+<body>
+  <div class="card" id="card">
+    <h1>🍽️ Sabor da Terra</h1>
+    <div class="sub">Fatura / Comprovativo de Reserva</div>
+    <div id="conteudo"></div>
+  </div>
+
+<script>
+  const p = new URLSearchParams(location.search);
+  const conteudo = document.getElementById("conteudo");
+
+  const campos = [
+    ["Fatura Nº", "n"],
+    ["Cliente", "nome"],
+    ["Telefone", "tel"],
+    ["Data", "data"],
+    ["Hora", "hora"],
+    ["Pessoas", "pessoas"],
+    ["Mesa", "mesa"]
+  ];
+
+  if (!p.has("nome")) {
+    const e = document.createElement("p");
+    e.className = "erro";
+    e.textContent = "Reserva não encontrada. Lê o QR code novamente.";
+    conteudo.appendChild(e);
+  } else {
+    campos.forEach(([rotulo, chave]) => {
+      const linha = document.createElement("div");
+      linha.className = "linha";
+      const a = document.createElement("span");
+      const b = document.createElement("span");
+      a.textContent = rotulo;
+      b.textContent = p.get(chave) || "-";   // textContent evita injeção de HTML
+      linha.append(a, b);
+      conteudo.appendChild(linha);
+    });
+
+    const sinal = Number(p.get("sinal")) || 0;
+    const total = document.createElement("div");
+    total.className = "total";
+    total.textContent = "Sinal pago: " + sinal.toLocaleString("pt-PT") + " MZN";
+    conteudo.appendChild(total);
+  }
+</script>
+</body>
+</html>

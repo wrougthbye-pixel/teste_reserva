@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova Reserva</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 480px; margin: 30px auto; padding: 0 16px; }
+  h1 { font-size: 22px; }
+  label { display: block; margin-top: 10px; font-size: 14px; color: #444; }
+  input { width: 100%; padding: 8px; box-sizing: border-box; font-size: 15px; }
+  button { margin-top: 16px; margin-right: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; }
+  #resultado { margin-top: 24px; text-align: center; }
+  #qr { display: inline-block; margin: 12px 0; }
+  #link { word-break: break-all; font-size: 12px; color: #555; }
+  .aviso { background: #fff3cd; border: 1px solid #ffe08a; padding: 8px; font-size: 13px; margin-bottom: 12px; display: none; }
+
+  /* Fatura (gerada a partir de XML) */
+  #area-fatura { margin-top: 28px; }
+  .fatura { border: 1px solid #ccc; border-radius: 8px; padding: 20px; background: #fff; }
+  .fatura h2 { margin: 0; text-align: center; }
+  .fatura .sub { text-align: center; color: #666; margin: 4px 0 16px; }
+  .fatura table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 14px; }
+  .fatura th, .fatura td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+  .fatura .itens th { background: #f4f4f4; }
+  .fatura .dir { text-align: right; }
+  .fatura .total { text-align: right; font-size: 18px; font-weight: bold; margin-top: 8px; }
+  .fatura .rodape { text-align: center; color: #888; font-size: 12px; margin-top: 16px; }
+  details { margin-top: 12px; font-size: 12px; }
+  pre { background: #f4f4f4; padding: 10px; overflow-x: auto; }
+
+  /* Modelo de impressão (só aparece ao imprimir) */
+  #modelo-impressao { display: none; }
+  .modelo { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #222; line-height: 1.4; }
+  .mod-topo { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+  .mod-logo { font-size: 30px; font-weight: bold; color: #8a1c1c; }
+  .mod-emissor { font-size: 10px; width: 200px; }
+  .mod-destinatario { font-size: 10px; margin-bottom: 14px; }
+  .mod-ids { font-size: 10px; border-collapse: collapse; margin-bottom: 10px; }
+  .mod-ids th { text-align: left; font-weight: normal; padding: 1px 28px 1px 0; }
+  .mod-ids td { padding: 1px 0; }
+  .mod-titulo { text-align: center; font-size: 18px; margin: 18px 0 10px; }
+  .mod-itens { width: 100%; border-collapse: collapse; font-size: 10px; }
+  .mod-itens th { text-align: left; border-bottom: 1px solid #000; padding: 3px 0; }
+  .mod-itens td { padding: 8px 0 3px; border-bottom: 1px solid #999; }
+  .mod-itens .dir { text-align: right; }
+  .mod-itens .tot td { font-weight: bold; border-bottom: none; }
+  .mod-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 6px 0; margin-top: 14px; font-size: 10px; font-weight: bold; }
+  .mod-total .valor { font-size: 16px; }
+  .mod-nota { text-align: center; font-weight: bold; text-decoration: underline; font-size: 10px; margin: 14px 0 6px; }
+  .mod-texto { font-size: 9.5px; margin: 0 0 10px; }
+  .mod-caixa { display: flex; gap: 14px; align-items: center; border: 1px solid #000; background: #eee; padding: 8px 10px; font-size: 9.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mod-qr { flex: none; }
+
+  @page { margin: 15mm; }
+  @media print {
+    body > *:not(#area-fatura) { display: none !important; }
+    #area-fatura { display: block !important; margin: 0; }
+    .nao-imprimir { display: none !important; }
+    #fatura-html { display: none !important; }
+    #modelo-impressao { display: block !important; }
+  }
+</style>
+</head>
+<body>
+  <h1>🍽️ Sabor da Terra – Nova Reserva</h1>
+
+  <div id="aviso" class="aviso">
+    Estás a usar <b>localhost</b>. O telemóvel não vai conseguir abrir o QR.
+    Abre esta página pelo IP do PC (ex.: <code>http://192.168.1.15:5500/reserva.html</code>)
+    ou escreve o endereço base abaixo.
+  </div>
+
+  <label>Nome do cliente
+    <input id="nome" >
+  </label>
+  <label>Telefone
+    <input id="tel" >
+  </label>
+  <label>E-mail do cliente
+    <input id="email" type="email" placeholder="cliente@exemplo.com">
+  </label>
+  <label>Data
+    <input id="data" type="date">
+  </label>
+  <label>Hora
+    <input id="hora" type="time" >
+  </label>
+  <label>Nº de pessoas
+    <input id="pessoas" type="number" min="1" >
+  </label>
+  <label>Mesa
+    <input id="mesa" type="number" min="1">
+  </label>
+  <label>Sinal pago (MZN)
+    <input id="sinal" type="number" min="0" >
+  </label>
+    <input id="base" hidden>
+
+  <button onclick="gerar()">Reservar e gerar fatura</button>
+  <button onclick="verFatura()">Ver fatura</button>
+
+  <div id="resultado" hidden>
+    <h3>QR da reserva</h3>
+    <div id="qr"></div>
+    <div id="link"></div>
+    <p><a id="abrir" target="_blank">Abrir a fatura no telemóvel (teste no PC)</a></p>
+  </div>
+
+  <div id="area-fatura" hidden>
+    <div id="fatura-html"></div>
+    <div id="modelo-impressao"></div>
+    <div class="nao-imprimir">
+      <button onclick="window.print()">🖨️ Imprimir fatura</button>
+      <button id="btn-email" onclick="enviarEmail()">✉️ Enviar por e-mail</button>
+      <button onclick="document.getElementById('area-fatura').hidden = true">Fechar</button>
+      <p id="estado-email" style="font-size:14px"></p>
+      <details>
+        <summary>Ver o XML desta fatura</summary>
+        <pre id="xml-fonte"></pre>
+      </details>
+    </div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+
+  // Valores iniciais
+  const d = new Date(); d.setDate(d.getDate() + 2);
+  $("data").value = d.toISOString().slice(0, 10);
+  $("base").value = location.href.replace(/[^/]*$/, "").replace(/\/$/, "");
+  const numeroFatura = "FT-" + Date.now().toString().slice(-6);
+
+  /* ---------- EmailJS: preenche com os dados da tua conta ---------- */
+  const EMAILJS = {
+    publicKey: "ErpcykyM13oRYJmwa",
+    serviceId: "service_2ajy8qg",
+    templateId: "template_ctouvz8"
+  };
+  const emailConfigurado = () => !Object.values(EMAILJS).some(v => v.startsWith("COLA_AQUI"));
+
+  if (window.emailjs && emailConfigurado()) {
+    emailjs.init({
+      publicKey: EMAILJS.publicKey,
+      blockHeadless: true,           // recusa browsers automáticos (bots)
+      limitRate: { throttle: 10000 } // no máximo 1 envio a cada 10 s
+    });
+  }
+
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+    $("aviso").style.display = "block";
+  }
+
+  /* ---------- QR code ---------- */
+  function montarUrl(base) {
+    const params = new URLSearchParams({
+      n: numeroFatura,
+      nome: $("nome").value,
+      tel: $("tel").value,
+      data: $("data").value,
+      hora: $("hora").value,
+      pessoas: $("pessoas").value,
+      mesa: $("mesa").value,
+      sinal: $("sinal").value
+    });
+    return `${base}/fatura.html?${params}`;
+  }
+
+  function gerar() {
+    const base = $("base").value.trim().replace(/\/$/, "");
+    if (/\/\/(localhost|127\.0\.0\.1)/.test(base)) {
+      alert("O endereço base usa localhost. Abre pelo IP do PC ou usa o URL do túnel.");
+      return;
+    }
+
+    const url = montarUrl(base);
+
+    $("qr").innerHTML = "";
+    new QRCode($("qr"), { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+    $("link").textContent = url;
+    $("abrir").href = url;
+    $("resultado").hidden = false;
+  }
+
+  /* ---------- Enviar fatura por e-mail (web service EmailJS) ---------- */
+  async function enviarEmail() {
+    const estado = $("estado-email");
+    const email = $("email").value.trim();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      estado.textContent = "Escreve um e-mail válido no campo \"E-mail do cliente\".";
+      return;
+    }
+    if (!window.emailjs) {
+      estado.textContent = "Não foi possível carregar o EmailJS. Verifica a ligação à internet.";
+      return;
+    }
+    if (!emailConfigurado()) {
+      estado.textContent = "Falta configurar a Public Key, o Service ID e o Template ID no código (const EMAILJS).";
+      return;
+    }
+
+    const base = $("base").value.trim().replace(/\/$/, "");
+    const btn = $("btn-email");
+    btn.disabled = true;
+    estado.textContent = "A enviar...";
+
+    try {
+      await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, {
+        to_email: email,
+        to_name: $("nome").value,
+        numero_fatura: numeroFatura,
+        data_reserva: dataPT($("data").value),
+        hora: $("hora").value,
+        pessoas: $("pessoas").value,
+        mesa: $("mesa").value,
+        total: fmt(Number($("sinal").value) || 0),
+        link_fatura: montarUrl(base)
+      }, { publicKey: EMAILJS.publicKey });
+      estado.textContent = "✅ Fatura enviada para " + email;
+    } catch (err) {
+      console.error(err);
+      const dicas = {
+        400: "Confirma a Public Key, o Service ID e o Template ID.",
+        403: "Pedido bloqueado: verifica os domínios autorizados no painel do EmailJS.",
+        404: "Conta ou serviço não encontrado: confirma a Public Key e o Service ID.",
+        412: "O Gmail perdeu a autorização: volta a ligar o serviço em Email Services.",
+        422: "Destinatário vazio: no template, o campo To Email deve ser {{to_email}}.",
+        429: "Demasiados pedidos: espera uns segundos."
+      };
+      estado.textContent = `❌ Falha ao enviar (${err.status || "?"}): ${err.text || err.message || "erro desconhecido"}. ${dicas[err.status] || ""}`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------- Fatura: XML -> HTML ---------- */
+
+  // 1) Constrói o documento XML com os dados do formulário
+  function construirXML() {
+    const doc = document.implementation.createDocument("", "fatura", null);
+    const raiz = doc.documentElement;
+    raiz.setAttribute("numero", numeroFatura);
+
+    const add = (pai, nome, texto) => {
+      const el = doc.createElement(nome);
+      if (texto !== undefined) el.textContent = texto;   // o DOM escapa caracteres especiais
+      pai.appendChild(el);
+      return el;
+    };
+
+    add(raiz, "emissao", new Date().toISOString().slice(0, 10));
+
+    const cliente = add(raiz, "cliente");
+    add(cliente, "nome", $("nome").value);
+    add(cliente, "telefone", $("tel").value);
+
+    const reserva = add(raiz, "reserva");
+    add(reserva, "data", $("data").value);
+    add(reserva, "hora", $("hora").value);
+    add(reserva, "pessoas", $("pessoas").value);
+    add(reserva, "mesa", $("mesa").value);
+
+    const sinal = Number($("sinal").value) || 0;
+    const itens = add(raiz, "itens");
+    const item = add(itens, "item");
+    add(item, "descricao", "Sinal de reserva de mesa");
+    add(item, "quantidade", "1");
+    add(item, "valor", sinal);
+
+    add(raiz, "total", sinal);
+    return doc;
+  }
+
+  // 2) Converte o XML em HTML lendo o documento XML (sem XSLT)
+  const fmt = n => Number(n).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function el(tag, classe, texto) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto !== undefined) e.textContent = texto;   // textContent evita injeção de HTML
+    return e;
+  }
+
+  function tabela(linhas) {
+    const t = el("table");
+    linhas.forEach(([rotulo, valor]) => {
+      const tr = el("tr");
+      tr.append(el("th", null, rotulo), el("td", null, valor));
+      t.appendChild(tr);
+    });
+    return t;
+  }
+
+  function renderizarFatura(xml) {
+    const q = sel => xml.querySelector(sel)?.textContent ?? "";
+    const fat = el("div", "fatura");
+
+    fat.append(
+      el("h2", null, "🍽️ Sabor da Terra"),
+      el("p", "sub", `Fatura Nº ${xml.documentElement.getAttribute("numero")} · Emitida em ${q("emissao")}`),
+      tabela([
+        ["Cliente", q("cliente > nome")],
+        ["Telefone", q("cliente > telefone")],
+        ["Data da reserva", q("reserva > data")],
+        ["Hora", q("reserva > hora")],
+        ["Pessoas", q("reserva > pessoas")],
+        ["Mesa", q("reserva > mesa")]
+      ])
+    );
+
+    const itens = el("table", "itens");
+    const cab = el("tr");
+    cab.append(el("th", null, "Descrição"), el("th", "dir", "Qtd."), el("th", "dir", "Valor (MZN)"));
+    const thead = el("thead"); thead.appendChild(cab);
+    const tbody = el("tbody");
+    xml.querySelectorAll("itens > item").forEach(item => {
+      const tr = el("tr");
+      tr.append(
+        el("td", null, item.querySelector("descricao").textContent),
+        el("td", "dir", item.querySelector("quantidade").textContent),
+        el("td", "dir", fmt(item.querySelector("valor").textContent))
+      );
+      tbody.appendChild(tr);
+    });
+    itens.append(thead, tbody);
+
+    fat.append(
+      itens,
+      el("div", "total", `Total: ${fmt(q("total"))} MZN`),
+      el("p", "rodape", "Obrigado pela preferência!")
+    );
+    return fat;
+  }
+
+  // 3) Modelo de impressão (com QR code), lido a partir do mesmo XML
+  const dataPT = iso => { const [a, m, d] = (iso || "").split("-"); return d ? `${d}/${m}/${a}` : iso; };
+
+  function bloco(classe, linhas) {
+    const d = el("div", classe);
+    linhas.forEach(l => d.appendChild(el("div", null, l)));
+    return d;
+  }
+
+  function renderizarModelo(xml, url) {
+    const q = sel => xml.querySelector(sel)?.textContent ?? "";
+    const numero = xml.documentElement.getAttribute("numero");
+    const m = el("div", "modelo");
+
+    // Topo: nome do restaurante + dados do emissor (EDITA estes textos)
+    const topo = el("div", "mod-topo");
+    topo.append(
+      el("div", "mod-logo", "Sabor da Terra"),
+      bloco("mod-emissor", [
+        "Sabor da Terra, Lda.",
+        "Av. Exemplo, 123",
+        "Maputo, Moçambique",
+        "Tel.: +258 84 000 0000",
+        "NUIT: 400000000"
+      ])
+    );
+
+    // Cliente
+    const dest = bloco("mod-destinatario", ["Cliente:", q("cliente > nome"), "Tel.: " + q("cliente > telefone")]);
+
+    // Identificação da fatura
+    const ids = el("table", "mod-ids");
+    [
+      ["Nº da fatura:", numero],
+      ["Data de emissão:", dataPT(q("emissao"))],
+      ["Data da reserva:", `${dataPT(q("reserva > data"))} às ${q("reserva > hora")}`],
+      ["Mesa / Pessoas:", `${q("reserva > mesa")} / ${q("reserva > pessoas")}`]
+    ].forEach(([r, v]) => {
+      const tr = el("tr"); tr.append(el("th", null, r), el("td", null, v)); ids.appendChild(tr);
+    });
+
+    // Itens
+    const itens = el("table", "mod-itens");
+    const cab = el("tr");
+    cab.append(el("th", null, "Descrição"), el("th", "dir", "Qtd."), el("th", "dir", "Valor (MZN)"));
+    const thead = el("thead"); thead.appendChild(cab);
+    const tbody = el("tbody");
+    xml.querySelectorAll("itens > item").forEach(item => {
+      const tr = el("tr");
+      tr.append(
+        el("td", null, item.querySelector("descricao").textContent),
+        el("td", "dir", item.querySelector("quantidade").textContent),
+        el("td", "dir", fmt(item.querySelector("valor").textContent))
+      );
+      tbody.appendChild(tr);
+    });
+    const trTot = el("tr", "tot");
+    trTot.append(el("td", null, "Total"), el("td"), el("td", "dir", fmt(q("total"))));
+    tbody.appendChild(trTot);
+    itens.append(thead, tbody);
+
+    // Total
+    const total = el("div", "mod-total");
+    total.append(el("span", null, "Valor total pago (sinal de reserva):"), el("span", "valor", "MZN " + fmt(q("total"))));
+
+    // Caixa com QR code
+    const caixa = el("div", "mod-caixa");
+    const qrBox = el("div", "mod-qr");
+    const aviso = el("div");
+    aviso.append(
+      el("b", null, "ATENÇÃO: "),
+      document.createTextNode("Apresente esta fatura, impressa ou no telemóvel, à chegada ao restaurante. "),
+      document.createTextNode("Leia o QR code ao lado para ver os dados desta reserva online.")
+    );
+    caixa.append(qrBox, aviso);
+
+    m.append(
+      topo, dest, ids,
+      el("h2", "mod-titulo", "FATURA"),
+      itens, total,
+      el("p", "mod-nota", `Reserva válida para ${dataPT(q("reserva > data"))} às ${q("reserva > hora")}`),
+      el("p", "mod-texto", "A mesa fica guardada até 15 minutos após a hora marcada. Em caso de alteração ou cancelamento, contacte o restaurante com antecedência."),
+      caixa
+    );
+
+    new QRCode(qrBox, { text: url, width: 110, height: 110, correctLevel: QRCode.CorrectLevel.M });
+    return m;
+  }
+
+  // 4) Mostra a fatura
+  function verFatura() {
+    const xml = construirXML();
+    const url = montarUrl($("base").value.trim().replace(/\/$/, ""));
+
+    $("fatura-html").innerHTML = "";
+    $("fatura-html").appendChild(renderizarFatura(xml));
+    $("modelo-impressao").innerHTML = "";
+    $("modelo-impressao").appendChild(renderizarModelo(xml, url));
+    $("xml-fonte").textContent = new XMLSerializer().serializeToString(xml)
+      .replace(/></g, ">\n<");
+
+    $("area-fatura").hidden = false;
+    $("area-fatura").scrollIntoView({ behavior: "smooth" });
+  }
+</script>
+</body>
+</html>
